@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+# ROM과 세이브 파일
+*.gba
+*.gb
+*.gbc
+*.sav
