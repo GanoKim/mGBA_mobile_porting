@@ -15,8 +15,15 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Example of a call to a native method
-        binding.sampleText.text = stringFromJNI()
+        // Example of a call to a native method -> Change
+        // binding.sampleText.text = stringFromJNI()
+        val romFile = java.io.File(getExternalFilesDir(null), "test.gba")
+        binding.sampleText.text = if(romFile.exists()){
+            loadRom(romFile.absolutePath)
+        }
+        else{
+            "ROM not found :\n${romFile.absolutePath}"
+        }
     }
 
     /**
@@ -24,6 +31,7 @@ class MainActivity : AppCompatActivity() {
      * which is packaged with this application.
      */
     external fun stringFromJNI(): String
+    external fun loadRom(path: String): String
 
     companion object {
         // Used to load the 'gba_import' library on application startup.
