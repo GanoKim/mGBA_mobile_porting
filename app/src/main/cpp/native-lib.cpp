@@ -5,6 +5,8 @@
 #include <mgba/core/core.h>
 #include <android/bitmap.h>
 
+// 16bit 로 실행되면 경고문 뜨도록
+static_assert(sizeof(color_t) == 4, "mGBA must be built with 32-bit color");
 
 extern "C" JNIEXPORT jstring JNICALL    // text 변환
 Java_com_example_gba_1import_MainActivity_stringFromJNI(
@@ -14,8 +16,95 @@ Java_com_example_gba_1import_MainActivity_stringFromJNI(
     return env->NewStringUTF(text.c_str());
 }
 
+struct Emulator{
+    mCore* core = nullptr;
+    std::vector<color_t> video;
+    unsigned width = 0;
+    unsigned height = 0;
+};
 
 
+// Video memory 를 Bitmap 으로 복사. 지난 단계의 복사 함수 재사용
+static void copyToBitmap(JNIEnv* env, jobject bitmap, const Emulator* emu){
+    AndroidBitmapInfo info;
+    void* pixels = nullptr;
+    if(AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS
+    || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888
+    || info.width != emu->width
+    || info.height != emu->height
+    || AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS){
+        return;
+    }
+    for(unsigned y = 0; y < emu->height; y++) {
+        auto *dst = reinterpret_cast<uint32_t *>
+        (static_cast<uint8_t*>(pixels) + y * info.stride);
+        const color_t* src = emu->video.data() + y * emu->width;
+        for(unsigned x = 0; x < emu->width; x++){
+            dst[x] = src[x] | 0xFF000000;
+        }
+    }
+    AndroidBitmap_unlockPixels(env, bitmap);
+}
+
+
+// 코어 생성, 설정, ROM 로드, 전원 ON
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_gba_1import_MainActivity_nativeCreate(
+        JNIEnv* env, jobject, jstring jpath){
+    const char* path = env->GetStringUTFChars(jpath, nullptr);
+    Emulator* emu = nullptr;
+
+    mCore* core = mCoreFind(path);
+    if(core && core->init(core)){
+        mCoreInitConfig(core, nullptr);
+
+        emu = new Emulator();
+        emu->core = core;
+        core->desiredVideoDimensions(core, &emu->width, &emu->height);
+        emu->video.resize(emu->width * emu->height);
+        core->setVideoBuffer(core, emu->video.data(), emu->width);
+
+        if(mCoreLoadFile(core, path)){
+            core->reset(core);
+        }
+        else{
+            mCoreConfigDeinit(&core->config);
+            core->deinit(core);
+            delete emu;
+            emu = nullptr;
+        }
+    }
+    env->ReleaseStringUTFChars(jpath,path);
+    return reinterpret_cast<jlong>(emu);    // pointer 를 64비트 정수로 바꿔 Kotlin 에 전달
+}
+
+
+// 1프레임 진행 + bitmap 에 복사. 이걸 초당 60번 호출
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_gba_1import_MainActivity_nativeRunFrame(
+        JNIEnv* env, jobject, jlong handle, jobject bitmap){
+    auto* emu = reinterpret_cast<Emulator*>(handle);
+    if(!emu) return;
+    emu->core->runFrame(emu->core);
+    copyToBitmap(env, bitmap, emu);
+}
+
+// 모두 정리
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_gba_1import_MainActivity_nativeDestroy(
+        JNIEnv*, jobject, jlong handle){
+    auto* emu = reinterpret_cast<Emulator*>(handle);
+    if(!emu) return;
+    mCoreConfigDeinit(&emu->core->config);
+    emu->core->deinit(emu->core);
+    delete emu;
+}
+
+
+
+
+/*
+// 이걸 나눌 거임
 extern "C" JNIEXPORT jstring JNICALL    // Rom 불러오기
 Java_com_example_gba_1import_MainActivity_loadRom(
         JNIEnv* env,
@@ -25,7 +114,7 @@ Java_com_example_gba_1import_MainActivity_loadRom(
     const char* path = env->GetStringUTFChars(jpath, nullptr);
     std::string result;
 
-    struct mCore* core = mCoreFind(path);
+    mCore* core = mCoreFind(path);
 
     if(!core){
         result = "mCoreFind Failed";
@@ -84,3 +173,4 @@ Java_com_example_gba_1import_MainActivity_loadRom(
     env->ReleaseStringUTFChars(jpath, path);    // 빌린 문자열을 반납
     return env->NewStringUTF(result.c_str());   // 결과를 Kotlin에 return
 }
+ */
