@@ -4,33 +4,54 @@ import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import com.example.gba_import.databinding.ActivityMainBinding
 import androidx.core.graphics.createBitmap
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.View
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 화면
 
-    private lateinit var binding: ActivityMainBinding
-    @Volatile private var running = false
-    private var emuThread: Thread? = null
+    private lateinit var binding: ActivityMainBinding   // layout 접근 도구
+    @Volatile private var running = false   // 게임 loop 를 계속 돌릴지 여부
+    private var emuThread: Thread? = null   // Emulation Thread 를 가리킴
+    @Volatile private var keys = 0
 
+    // Activity 가 처음 만들어질 때 Android 가 자동으로 호출 (lifecycle 함수)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // XML 레이아웃을 읽어서 실제 화면 View (객체) 들로 만듦
         binding = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        setContentView(binding.root)    // 만든 화면을 이 Activity 에 표시
 
-        // Example of a call to a native method -> Change
-        // binding.sampleText.text = stringFromJNI()
+        // getExternalFilesDir : 앱 전용 저장폴더 = \sdcard\Android\data\com.example.gba_import\files
+        // 파일을 여는게 아니라, 경로만 들고 있음
         val romFile = java.io.File(getExternalFilesDir(null), "test.gba")
 
-        if(!romFile.exists()){
+        if(!romFile.exists()){  // 파일이 없으면 경로를 화면에 보여줌. 그 후 onCreate 로 끝냄
             binding.sampleText.text = "ROM not found :\n${romFile.absolutePath}"
             return
         }
 
+        // GBA 화면 크기의 빈 그림 bitmap 을 만듦
         val bitmap = createBitmap(240, 160)
+        // ImageView 에 이 Bitmap 을 한 번 연결. 이후에는 C++ 이 Bitmap 의 pixel 을 계속 바꿈
         binding.gameScreen.setImageBitmap(bitmap)
+        //key binding
+        bindKey(binding.btnA, KEY_A)
+        bindKey(binding.btnB, KEY_B)
+        bindKey(binding.btnSelect, KEY_SELECT)
+        bindKey(binding.btnStart, KEY_START)
+        bindKey(binding.btnRight, KEY_RIGHT)
+        bindKey(binding.btnLeft, KEY_LEFT)
+        bindKey(binding.btnUp, KEY_UP)
+        bindKey(binding.btnDown, KEY_DOWN)
+        bindKey(binding.btnR, KEY_R)
+        bindKey(binding.btnL, KEY_L)
 
+        // Emulation Thread
         running = true
         emuThread = Thread {    // Thread 가 코어 생성, 실행, 정리 = 코어를 소유
+
             val handle = nativeCreate(romFile.absolutePath) // 코어 생성
             if (handle == 0L) {
                 runOnUiThread { binding.sampleText.text = "Failed to load ROM" }
@@ -42,14 +63,16 @@ class MainActivity : AppCompatActivity() {
             var frames = 0
             var fpsTimer = System.nanoTime()
 
+            // 게임 loop
             while (running) {
-                nativeRunFrame(handle, bitmap)
+                nativeRunFrame(handle, bitmap, keys)  // GBA 를 한 frame 진행, 화면을 Bitmap 에 옮김
                 binding.gameScreen.postInvalidate()
+                // main thread 에 imageView 다시 그려달라 요청
 
                 frames++
                 val now = System.nanoTime()
                 if(now - fpsTimer >= 1_000_000_000L){
-                    val fps = frames
+                    val fps = frames    // 복사본을 만듦. ->
                     runOnUiThread { binding.sampleText.text = "FPS: $fps" }
                     frames = 0
                     fpsTimer = now
@@ -73,6 +96,23 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    @SuppressLint("ClickableViewAccessibility")
+    private fun bindKey (view: View, bit: Int){
+        view.setOnTouchListener { v, event ->
+            when(event.actionMasked){
+                MotionEvent.ACTION_DOWN ->{
+                    keys = keys or (1 shl bit)
+                    v.isPressed = true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->{
+                    keys=keys and (1 shl bit).inv()
+                    v.isPressed = false
+                }
+            }
+            true
+        }
+    }
+
     /**
      * A native method that is implemented by the 'gba_import' native library,
      * which is packaged with this application.
@@ -80,11 +120,22 @@ class MainActivity : AppCompatActivity() {
     external fun stringFromJNI(): String
 
     external fun nativeCreate(path: String): Long
-    external fun nativeRunFrame(handle: Long, bitmap:android.graphics.Bitmap)
+    external fun nativeRunFrame(handle: Long, bitmap:android.graphics.Bitmap, keys: Int)
     external fun nativeDestroy(handle: Long)
 
     companion object {
         // Used to load the 'gba_import' library on application startup.
+        const val KEY_A = 0
+        const val KEY_B = 1
+        const val KEY_SELECT = 2
+        const val KEY_START = 3
+        const val KEY_RIGHT = 4
+        const val KEY_LEFT = 5
+        const val KEY_UP = 6
+        const val KEY_DOWN = 7
+        const val KEY_R = 8
+        const val KEY_L = 9
+
         init {
             System.loadLibrary("gba_import")
         }

@@ -27,4 +27,68 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@id/gameScreen" />
 
+    <LinearLayout
+        android:id="@+id/controls"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/sample_text">
+
+        <!-- L/R -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btnL" android:layout_width="96dp" android:layout_height="48dp" android:text="L" />
+            <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1" />
+            <Button android:id="@+id/btnR" android:layout_width="96dp" android:layout_height="48dp" android:text="R" />
+        </LinearLayout>
+
+        <!-- 십자키 + A/B -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <GridLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:columnCount="3"
+                android:rowCount="3">
+                <Button android:id="@+id/btnUp" android:layout_width="56dp" android:layout_height="56dp"
+                    android:layout_row="0" android:layout_column="1" android:minWidth="0dp" android:minHeight="0dp" android:text="↑" />
+                <Button android:id="@+id/btnLeft" android:layout_width="56dp" android:layout_height="56dp"
+                    android:layout_row="1" android:layout_column="0" android:minWidth="0dp" android:minHeight="0dp" android:text="←" />
+                <Button android:id="@+id/btnRight" android:layout_width="56dp" android:layout_height="56dp"
+                    android:layout_row="1" android:layout_column="2" android:minWidth="0dp" android:minHeight="0dp" android:text="→" />
+                <Button android:id="@+id/btnDown" android:layout_width="56dp" android:layout_height="56dp"
+                    android:layout_row="2" android:layout_column="1" android:minWidth="0dp" android:minHeight="0dp" android:text="↓" />
+            </GridLayout>
+
+            <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="1"/>
+
+            <Button android:id="@+id/btnB" android:layout_width="64dp" android:layout_height="64dp"
+                android:minWidth="0dp" android:minHeight="0dp" android:text="B" />
+            <Button android:id="@+id/btnA" android:layout_width="64dp" android:layout_height="64dp"
+                android:layout_marginStart="8dp" android:minWidth="0dp" android:minHeight="0dp" android:text="A" />
+        </LinearLayout>
+
+        <!-- SELECT / START -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+            <Button android:id="@+id/btnSelect" android:layout_width="wrap_content" android:layout_height="40dp" android:text="SELECT" />
+            <Button android:id="@+id/btnStart" android:layout_width="wrap_content" android:layout_height="40dp"
+                android:layout_marginStart="16dp" android:text="START" />
+        </LinearLayout>
+    </LinearLayout>
+
 </androidx.constraintlayout.widget.ConstraintLayout>
