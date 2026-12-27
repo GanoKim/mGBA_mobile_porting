@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
             binding.sampleText.text = "ROM not found :\n${romFile.absolutePath}"
             return
         }
+        val saveFile = java.io.File(romFile.parentFile, romFile.nameWithoutExtension + ".sav")
 
         // GBA 화면 크기의 빈 그림 bitmap 을 만듦
         val bitmap = createBitmap(240, 160)
@@ -52,7 +53,7 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
         running = true
         emuThread = Thread {    // Thread 가 코어 생성, 실행, 정리 = 코어를 소유
 
-            val handle = nativeCreate(romFile.absolutePath) // 코어 생성
+            val handle = nativeCreate(romFile.absolutePath, saveFile.absolutePath) // 코어 생성
             if (handle == 0L) {
                 runOnUiThread { binding.sampleText.text = "Failed to load ROM" }
                 return@Thread   // Kotlin lambda 에서 탈출
@@ -119,7 +120,7 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
      */
     external fun stringFromJNI(): String
 
-    external fun nativeCreate(path: String): Long
+    external fun nativeCreate(path: String, savePath: String): Long
     external fun nativeRunFrame(handle: Long, bitmap:android.graphics.Bitmap, keys: Int)
     external fun nativeDestroy(handle: Long)
 

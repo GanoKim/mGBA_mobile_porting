@@ -4,6 +4,8 @@
 #include <mgba/core/version.h>
 #include <mgba/core/core.h>
 #include <android/bitmap.h>
+#include <fcntl.h>      // 파일 열기 옵션
+#include <mgba-util/vfs.h>  // VFile, VFileOpen 정의
 
 // 16bit 로 실행되면 경고문 뜨도록
 static_assert(sizeof(color_t) == 4, "mGBA must be built with 32-bit color");
@@ -50,8 +52,9 @@ static void copyToBitmap(JNIEnv* env, jobject bitmap, const Emulator* emu){
 // 코어 생성, 설정, ROM 로드, 전원 ON
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_example_gba_1import_MainActivity_nativeCreate(
-        JNIEnv* env, jobject, jstring jpath){
+        JNIEnv* env, jobject, jstring jpath, jstring jsavePath){
     const char* path = env->GetStringUTFChars(jpath, nullptr);
+    const char* savePath = env->GetStringUTFChars(jsavePath, nullptr);
     Emulator* emu = nullptr;
 
     mCore* core = mCoreFind(path);
@@ -65,6 +68,10 @@ Java_com_example_gba_1import_MainActivity_nativeCreate(
         core->setVideoBuffer(core, emu->video.data(), emu->width);
 
         if(mCoreLoadFile(core, path)){
+            struct VFile* save = VFileOpen(savePath, O_CREAT | O_RDWR);
+            if(save){
+                core->loadSave(core, save);
+            }
             core->reset(core);
         }
         else{
@@ -74,6 +81,7 @@ Java_com_example_gba_1import_MainActivity_nativeCreate(
             emu = nullptr;
         }
     }
+    env->ReleaseStringUTFChars(jsavePath, savePath);
     env->ReleaseStringUTFChars(jpath,path);
     return reinterpret_cast<jlong>(emu);    // pointer 를 64비트 정수로 바꿔 Kotlin 에 전달
 }
