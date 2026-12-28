@@ -6,6 +6,7 @@
 #include <android/bitmap.h>
 #include <fcntl.h>      // 파일 열기 옵션
 #include <mgba-util/vfs.h>  // VFile, VFileOpen 정의
+#include <mgba/core/blip_buf.h>
 
 // 16bit 로 실행되면 경고문 뜨도록
 static_assert(sizeof(color_t) == 4, "mGBA must be built with 32-bit color");
@@ -72,6 +73,9 @@ Java_com_example_gba_1import_MainActivity_nativeCreate(
             if(save){
                 core->loadSave(core, save);
             }
+            core->setAudioBufferSize(core, 2048);
+            blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), 32768);
+            blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), 32768);
             core->reset(core);
         }
         else{
@@ -88,14 +92,31 @@ Java_com_example_gba_1import_MainActivity_nativeCreate(
 
 
 // 1프레임 진행 + bitmap 에 복사. 이걸 초당 60번 호출
-extern "C" JNIEXPORT void JNICALL
+extern "C" JNIEXPORT jint JNICALL
 Java_com_example_gba_1import_MainActivity_nativeRunFrame(
-        JNIEnv* env, jobject, jlong handle, jobject bitmap, jint keys){
+        JNIEnv* env, jobject, jlong handle, jobject bitmap, jint keys, jshortArray jaudio){
     auto* emu = reinterpret_cast<Emulator*>(handle);
-    if(!emu) return;
+    if(!emu) return 0;
+
     emu->core->setKeys(emu->core, static_cast<uint32_t>(keys)); // key를 받아서 core에 전달
     emu->core->runFrame(emu->core);
     copyToBitmap(env, bitmap, emu);
+
+    // 오디오: 이번 프레임에 쌓인 샘플을 꺼내 [L, R, L, R, ...] 로 담기
+    blip_t* left = emu->core->getAudioChannel(emu->core, 0);
+    blip_t* right = emu->core->getAudioChannel(emu->core, 1);
+
+    int maxSamples = env->GetArrayLength(jaudio) / 2;
+    int samples = blip_samples_avail(left);
+    if(samples>maxSamples) samples = maxSamples;
+
+    std::vector<int16_t> buf(samples * 2);
+    blip_read_samples(left, buf.data(), samples, 1);
+    blip_read_samples(right, buf.data() + 1, samples, 1);
+
+    env->SetShortArrayRegion(jaudio, 0, samples*2, buf.data());
+    return samples;
+
 }
 
 // 모두 정리

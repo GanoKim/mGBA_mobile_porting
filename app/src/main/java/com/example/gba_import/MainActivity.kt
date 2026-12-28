@@ -7,6 +7,11 @@ import androidx.core.graphics.createBitmap
 import android.annotation.SuppressLint
 import android.view.MotionEvent
 import android.view.View
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+
+import android.util.Log // 진단용
 
 class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 화면
 
@@ -59,22 +64,69 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
                 return@Thread   // Kotlin lambda 에서 탈출
             }
 
-            val frameNs = (1_000_000_000.0 / 59.7275).toLong()  // 한 프레임에 16.74ms 사용
-            var nextFrame = System.nanoTime()   // 시작 시각
+            val sampleRate = 32768
+            val minBuf = AudioTrack.getMinBufferSize(
+                sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
+            val audioTrack = AudioTrack.Builder().setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build())
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                        .build())
+                .setBufferSizeInBytes(minBuf*2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+            audioTrack.play()
+
+            val audioBuf= ShortArray(2048)
             var frames = 0
             var fpsTimer = System.nanoTime()
 
+            //-----------------------
+            var totalSamples =0
+            var zeroFrames =0
+            var lastWrite =0
+            // 문제 확인용 코드
+
+
+            val frameNs = (1_000_000_000.0 / 59.7275).toLong()  // 한 프레임에 16.74ms 사용
+            var nextFrame = System.nanoTime()   // 시작 시각
+
+
             // 게임 loop
             while (running) {
-                nativeRunFrame(handle, bitmap, keys)  // GBA 를 한 frame 진행, 화면을 Bitmap 에 옮김
+                val samples = nativeRunFrame(handle, bitmap, keys, audioBuf)  // GBA 를 한 frame 진행, 화면을 Bitmap 에 옮김
                 binding.gameScreen.postInvalidate()
                 // main thread 에 imageView 다시 그려달라 요청
+
+                if(samples > 0){
+                    lastWrite = audioTrack.write(audioBuf, 0, samples *2)
+
+                //    audioTrack.write(audioBuf, 0, samples *2)
+                }
+                else{
+                    zeroFrames++
+                }
+                totalSamples += samples
 
                 frames++
                 val now = System.nanoTime()
                 if(now - fpsTimer >= 1_000_000_000L){
                     val fps = frames    // 복사본을 만듦. ->
                     runOnUiThread { binding.sampleText.text = "FPS: $fps" }
+                    //-----------------------
+                    Log.d("GBA", "fps=$fps samples/sec=$totalSamples zeroFrames=$zeroFrames " +
+                            "lastWrite=$lastWrite underruns=${audioTrack.underrunCount} " +
+                            "rate=${audioTrack.sampleRate} state=${audioTrack.playState}")
+                    totalSamples =0
+                    zeroFrames =0
+                    //문제 확인용 코드
+
                     frames = 0
                     fpsTimer = now
                 }
@@ -85,8 +137,11 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
                     Thread.sleep(sleepNs / 1_000_000, (sleepNs % 1_000_000).toInt())
                 }
                 else{ nextFrame = System.nanoTime() }
+
             }
 
+            audioTrack.stop()
+            audioTrack.release()
             nativeDestroy(handle)       // 코어 정리
         }.also {it.start()}
     }
@@ -121,7 +176,7 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
     external fun stringFromJNI(): String
 
     external fun nativeCreate(path: String, savePath: String): Long
-    external fun nativeRunFrame(handle: Long, bitmap:android.graphics.Bitmap, keys: Int)
+    external fun nativeRunFrame(handle: Long, bitmap:android.graphics.Bitmap, keys: Int, audio: ShortArray): Int
     external fun nativeDestroy(handle: Long)
 
     companion object {
