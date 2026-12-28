@@ -18,7 +18,8 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
     private lateinit var binding: ActivityMainBinding   // layout 접근 도구
     @Volatile private var running = false   // 게임 loop 를 계속 돌릴지 여부
     private var emuThread: Thread? = null   // Emulation Thread 를 가리킴
-    @Volatile private var keys = 0
+    @Volatile private var keys = 0          // key 입력용
+    @Volatile private var paused =false     // 루프. 일시정지용
 
     // Activity 가 처음 만들어질 때 Android 가 자동으로 호출 (lifecycle 함수)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +101,20 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
 
             // 게임 loop
             while (running) {
+                if(paused){
+                    audioTrack.pause()
+                    audioTrack.flush()
+                    while(paused && running){
+                        Thread.sleep(50)
+                    }
+                    if(!running) break
+                    audioTrack.play()
+                    nextFrame = System.nanoTime()
+                    fpsTimer=System.nanoTime()
+                    frames = 0
+                    continue
+                }
+
                 val samples = nativeRunFrame(handle, bitmap, keys, audioBuf)  // GBA 를 한 frame 진행, 화면을 Bitmap 에 옮김
                 binding.gameScreen.postInvalidate()
                 // main thread 에 imageView 다시 그려달라 요청
@@ -144,6 +159,17 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
             audioTrack.release()
             nativeDestroy(handle)       // 코어 정리
         }.also {it.start()}
+    }
+
+    override fun onPause(){
+        paused = true
+        keys = 0
+        super.onPause()
+    }
+
+    override fun onResume(){
+        super.onResume()
+        paused = false
     }
 
     override fun onDestroy(){
