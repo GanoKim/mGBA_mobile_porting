@@ -58,14 +58,17 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
         // Emulation Thread
         running = true
         emuThread = Thread {    // Thread 가 코어 생성, 실행, 정리 = 코어를 소유
+            val audioManager = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+            val sampleRate = audioManager
+                .getProperty(android.media.AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
+                ?.toIntOrNull() ?: 48000
 
-            val handle = nativeCreate(romFile.absolutePath, saveFile.absolutePath) // 코어 생성
+            val handle = nativeCreate(romFile.absolutePath, saveFile.absolutePath, sampleRate) // 코어 생성
             if (handle == 0L) {
                 runOnUiThread { binding.sampleText.text = "Failed to load ROM" }
                 return@Thread   // Kotlin lambda 에서 탈출
             }
 
-            val sampleRate = 32768
             val minBuf = AudioTrack.getMinBufferSize(
                 sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
             val audioTrack = AudioTrack.Builder().setAudioAttributes(
@@ -84,7 +87,7 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
                 .build()
             audioTrack.play()
 
-            val audioBuf= ShortArray(2048)
+            val audioBuf= ShortArray(4096)
             var frames = 0
             var fpsTimer = System.nanoTime()
 
@@ -201,7 +204,7 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
      */
     external fun stringFromJNI(): String
 
-    external fun nativeCreate(path: String, savePath: String): Long
+    external fun nativeCreate(path: String, savePath: String, sampleRate: Int): Long
     external fun nativeRunFrame(handle: Long, bitmap:android.graphics.Bitmap, keys: Int, audio: ShortArray): Int
     external fun nativeDestroy(handle: Long)
 

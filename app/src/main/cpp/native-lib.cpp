@@ -53,7 +53,7 @@ static void copyToBitmap(JNIEnv* env, jobject bitmap, const Emulator* emu){
 // 코어 생성, 설정, ROM 로드, 전원 ON
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_example_gba_1import_MainActivity_nativeCreate(
-        JNIEnv* env, jobject, jstring jpath, jstring jsavePath){
+        JNIEnv* env, jobject, jstring jpath, jstring jsavePath, jint sampleRate){
     const char* path = env->GetStringUTFChars(jpath, nullptr);
     const char* savePath = env->GetStringUTFChars(jsavePath, nullptr);
     Emulator* emu = nullptr;
@@ -74,8 +74,8 @@ Java_com_example_gba_1import_MainActivity_nativeCreate(
                 core->loadSave(core, save);
             }
             core->setAudioBufferSize(core, 2048);
-            blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), 32768);
-            blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), 32768);
+            blip_set_rates(core->getAudioChannel(core, 0), core->frequency(core), sampleRate);
+            blip_set_rates(core->getAudioChannel(core, 1), core->frequency(core), sampleRate);
             core->reset(core);
         }
         else{
