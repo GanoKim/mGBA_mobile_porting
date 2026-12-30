@@ -6,12 +6,10 @@
     android:layout_height="match_parent"
     tools:context=".MainActivity">
 
-    <ImageView
+    <SurfaceView
         android:id="@+id/gameScreen"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="#000000"
-        android:scaleType="fitCenter"
         app:layout_constraintDimensionRatio="3:2"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

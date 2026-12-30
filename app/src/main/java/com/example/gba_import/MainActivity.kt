@@ -13,6 +13,13 @@ import android.media.AudioTrack
 
 import android.util.Log // 진단용
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.os.Build
+import android.view.SurfaceHolder   // SurfaceView 수정용
+
 class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 화면
 
     private lateinit var binding: ActivityMainBinding   // layout 접근 도구
@@ -20,6 +27,16 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
     private var emuThread: Thread? = null   // Emulation Thread 를 가리킴
     @Volatile private var keys = 0          // key 입력용
     @Volatile private var paused =false     // 루프. 일시정지용
+
+    //-----------------------
+    private val surfaceLock = Any() // Surface lock용 빈 객체
+    private var surfaceReady = false
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+    private val pixelPaint = Paint().apply{ isFilterBitmap = false }
+    private val srcRect = Rect(0, 0, 240, 160)
+    private val dstRect = Rect()
+    //--surface--
 
     // Activity 가 처음 만들어질 때 Android 가 자동으로 호출 (lifecycle 함수)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,7 +59,26 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
         // GBA 화면 크기의 빈 그림 bitmap 을 만듦
         val bitmap = createBitmap(240, 160)
         // ImageView 에 이 Bitmap 을 한 번 연결. 이후에는 C++ 이 Bitmap 의 pixel 을 계속 바꿈
-        binding.gameScreen.setImageBitmap(bitmap)
+        // binding.gameScreen.setImageBitmap(bitmap)
+
+        //ImageView -> SurfaceView
+        binding.gameScreen.holder.addCallback(object: SurfaceHolder.Callback{
+            override fun surfaceCreated(holder:SurfaceHolder) {}
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int){
+                synchronized(surfaceLock){
+                    surfaceWidth = width
+                    surfaceHeight = height
+                    surfaceReady = true
+                }
+            }
+
+            override fun surfaceDestroyed(holder: SurfaceHolder){
+                synchronized(surfaceLock){
+                    surfaceReady = false
+                }
+            }
+        })
+
         //key binding
         bindKey(binding.btnA, KEY_A)
         bindKey(binding.btnB, KEY_B)
@@ -119,8 +155,10 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
                 }
 
                 val samples = nativeRunFrame(handle, bitmap, keys, audioBuf)  // GBA 를 한 frame 진행, 화면을 Bitmap 에 옮김
-                binding.gameScreen.postInvalidate()
                 // main thread 에 imageView 다시 그려달라 요청
+                // binding.gameScreen.postInvalidate()
+                // ImageView -> SurfaceView
+                drawFrame(bitmap)
 
                 if(samples > 0){
                     lastWrite = audioTrack.write(audioBuf, 0, samples *2)
@@ -179,6 +217,34 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
         running = false
         emuThread?.join()
         super.onDestroy()
+    }
+
+    // surface 용 frame 그리기
+    private fun drawFrame(bitmap: Bitmap){
+        synchronized(surfaceLock){  // Surface 에 그리는 도중 사라지지 않도록 lock
+            if(!surfaceReady) return
+            val holder = binding.gameScreen.holder
+            val canvas = (if(Build.VERSION.SDK_INT >= 26) holder.lockHardwareCanvas()   // 가능하면 GPU 사용
+                    else holder.lockCanvas()) ?: return // canvas를 못받으면 이번 프레임은 그리지 않고 넘어감
+            try {   // 그리기 부분
+                canvas.drawColor(Color.BLACK)
+
+                val scale = minOf(surfaceWidth / 240, surfaceHeight / 160)  // 그림이 판 밖으로 나가지 않도록 만듬
+                if (scale >= 1){
+                    val w = 240 * scale
+                    val h = 160 * scale
+                    val left = (surfaceWidth - w) / 2
+                    val top = (surfaceHeight - h) / 2
+                    dstRect.set(left, top, left + w, top + h)
+                } else {    // 판이 240x160 보다 작으면 걍 판에 맞춤
+                    dstRect.set(0, 0, surfaceWidth, surfaceHeight)
+                }
+
+                canvas.drawBitmap(bitmap, srcRect, dstRect, pixelPaint)
+            } finally {
+                holder.unlockCanvasAndPost(canvas)
+            }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
