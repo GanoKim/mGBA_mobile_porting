@@ -1,7 +1,6 @@
 #include <jni.h>
 #include <string>
 #include <vector>
-#include <mgba/core/version.h>
 #include <mgba/core/core.h>
 #include <android/bitmap.h>
 #include <fcntl.h>      // 파일 열기 옵션
@@ -10,14 +9,6 @@
 
 // 16bit 로 실행되면 경고문 뜨도록
 static_assert(sizeof(color_t) == 4, "mGBA must be built with 32-bit color");
-
-extern "C" JNIEXPORT jstring JNICALL    // text 변환
-Java_com_example_gba_1import_MainActivity_stringFromJNI(
-        JNIEnv* env,
-        jobject /* this */) {
-    std::string text = std::string("mGBA ") + projectVersion;
-    return env->NewStringUTF(text.c_str());
-}
 
 struct Emulator{
     mCore* core = nullptr;
@@ -52,7 +43,7 @@ static void copyToBitmap(JNIEnv* env, jobject bitmap, const Emulator* emu){
 
 // 코어 생성, 설정, ROM 로드, 전원 ON
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_gba_1import_MainActivity_nativeCreate(
+Java_com_example_gba_1import_EmulatorViewModel_nativeCreate(
         JNIEnv* env, jobject, jstring jpath, jstring jsavePath, jint sampleRate){
     const char* path = env->GetStringUTFChars(jpath, nullptr);
     const char* savePath = env->GetStringUTFChars(jsavePath, nullptr);
@@ -93,7 +84,7 @@ Java_com_example_gba_1import_MainActivity_nativeCreate(
 
 // 1프레임 진행 + bitmap 에 복사. 이걸 초당 60번 호출
 extern "C" JNIEXPORT jint JNICALL
-Java_com_example_gba_1import_MainActivity_nativeRunFrame(
+Java_com_example_gba_1import_EmulatorViewModel_nativeRunFrame(
         JNIEnv* env, jobject, jlong handle, jobject bitmap, jint keys, jshortArray jaudio){
     auto* emu = reinterpret_cast<Emulator*>(handle);
     if(!emu) return 0;
@@ -121,7 +112,7 @@ Java_com_example_gba_1import_MainActivity_nativeRunFrame(
 
 // 모두 정리
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_gba_1import_MainActivity_nativeDestroy(
+Java_com_example_gba_1import_EmulatorViewModel_nativeDestroy(
         JNIEnv*, jobject, jlong handle){
     auto* emu = reinterpret_cast<Emulator*>(handle);
     if(!emu) return;
