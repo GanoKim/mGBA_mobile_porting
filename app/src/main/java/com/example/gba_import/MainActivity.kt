@@ -8,6 +8,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.SurfaceHolder   // SurfaceView 수정용
 import androidx.lifecycle.ViewModelProvider
+//------------------------
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+// 시스템 영역 비우기
+
 
 class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 화면
 
@@ -18,10 +24,20 @@ class MainActivity : AppCompatActivity() {  // 앱을 켰을 때 처음 뜨는 �
     // Activity 가 처음 만들어질 때 Android 가 자동으로 호출 (lifecycle 함수)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
         // XML 레이아웃을 읽어서 실제 화면 View (객체) 들로 만듦
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)    // 만든 화면을 이 Activity 에 표시
+
+        // 상태바, 내비게이션 바, 카메라 구멍만큼 안쪽으로 밀기
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root){v, insets->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
 
         emulator = ViewModelProvider(this)[EmulatorViewModel::class.java]
 
